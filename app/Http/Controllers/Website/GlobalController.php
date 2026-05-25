@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers\Website;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+
+class GlobalController extends Controller
+{
+    public function changeLanguage($lang)
+    {
+        session()->put('set_lang', $lang);
+        app()->setLocale($lang);
+
+        // menu list cache clear
+        Cache::forget('menu_lists');
+
+        return back();
+    }
+
+    public function fetchCurrentTranslatedText()
+    {
+        $json = base_path('resources/lang/'.app()->getLocale().'.json');
+
+        if (file_exists($json)) {
+            $json = json_decode(file_get_contents($json), true);
+        } else {
+            $json = [];
+        }
+
+        return $json;
+    }
+
+    public function checkUsername(Request $request, $name)
+    {
+        if (! auth('user')->check()) {
+            abort(404);
+        }
+
+        if ($request->type == 'company_username') {
+            $username_exists = User::where('username', $name)->where('id', '!=', auth()->id())->exists();
+
+            return $username_exists ? 'true' : 'false';
+        }
+
+        abort(404);
+    }
+
+    /**
+     * Ckeditor image upload
+     *
+     * @return array
+     */
+    public function ckeditorImageUpload(Request $request)
+    {
+        if ($request->hasFile('upload')) {
+            $originName = $request->file('upload')->getClientOriginalName();
+            $fileName = pathinfo($originName, PATHINFO_FILENAME);
+            $extension = $request->file('upload')->getClientOriginalExtension();
+            $fileName = $fileName.'_'.time().'.'.$extension;
+            $request->file('upload')->move(public_path('uploads/ckeditor'), $fileName);
+
+            $url = asset('uploads/ckeditor/'.$fileName);
+
+            return response()->json([
+                'uploaded' => true,
+                'url' => $url,
+            ]);
+        }
+    }
+
+    public function migrateData()
+    {
+        \Artisan::call('migrate');
+
+        session()->flash('success', 'Migrated Successfully');
+
+        return redirect()->route('website.home');
+    }
+
+    public function optimizeClear()
+    {
+        \Artisan::call('optimize:clear');
+
+        flashSuccess('Cache cleared successfully');
+
+        return back();
+    }
+}
